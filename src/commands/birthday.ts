@@ -1,4 +1,4 @@
-import { SlashCommandBuilder } from 'discord.js';
+import { SlashCommandBuilder, type User } from 'discord.js';
 
 import type { SlashCommand } from '../client.js';
 import { parseBirthday } from '../services/birthdays/dates.js';
@@ -31,6 +31,14 @@ function setupNote(guildId: string): string | null {
   if (reply?.response && reply.channelId) return null;
 
   return `-# this server hasn't set its birthday message up yet, so nothing will send. an admin can set it up with ${commandMention('/events set')}`;
+}
+
+function noBirthdayEmbed(user: User, self: boolean) {
+  return userEmbed(user).setDescription(
+    self
+      ? `## you don't have a birthday saved here !\nset one with ${commandMention('/birthday set')}`
+      : `## ${user.displayName} hasn't saved a birthday here !`,
+  );
 }
 
 export const birthday: SlashCommand = {
@@ -125,12 +133,18 @@ export const birthday: SlashCommand = {
     }
 
     if (sub === 'remove') {
-      const had = removeBirthday(guildId, interaction.user.id);
-      await interaction.reply({
-        content: had
-          ? 'removed your birthday !'
-          : "you don't have a birthday saved here !",
-      });
+      if (!removeBirthday(guildId, interaction.user.id)) {
+        await interaction.reply({
+          embeds: [noBirthdayEmbed(interaction.user, true)],
+        });
+        return;
+      }
+
+      const embed = userEmbed(interaction.user).setDescription(
+        '## removed your birthday !',
+      );
+
+      await interaction.reply({ embeds: [embed] });
       return;
     }
 
@@ -140,11 +154,7 @@ export const birthday: SlashCommand = {
       const self = target.id === interaction.user.id;
 
       if (!saved) {
-        await interaction.reply({
-          content: self
-            ? `you haven't saved a birthday here yet ! ${commandMention('/birthday set')}`
-            : `${target.displayName} hasn't saved a birthday here !`,
-        });
+        await interaction.reply({ embeds: [noBirthdayEmbed(target, self)] });
         return;
       }
 
@@ -160,9 +170,11 @@ export const birthday: SlashCommand = {
 
     const total = countBirthdays(guildId);
     if (total === 0) {
-      await interaction.reply({
-        content: `nobody's saved a birthday here yet! be the first with ${commandMention('/birthday set')}`,
-      });
+      const embed = serverEmbed(interaction.guild).setDescription(
+        `## nobody's saved a birthday here yet !\nbe the first with ${commandMention('/birthday set')}`,
+      );
+
+      await interaction.reply({ embeds: [embed] });
       return;
     }
 
