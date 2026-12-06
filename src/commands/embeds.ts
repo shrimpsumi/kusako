@@ -35,9 +35,22 @@ import {
 } from '../services/embeds/store.js';
 import { colors, serverEmbed, NO_DMS } from '../utils/style.js';
 import { paginate, applyPage } from '../utils/pagination.js';
+import { commandMention } from '../utils/commandMentions.js';
 import { registerPage } from '../services/pageRegistry.js';
 
 const NAME_MAX = 50;
+
+function noSavedEmbed(guild: Guild, name: string) {
+  return serverEmbed(guild).setDescription(
+    `## there's no ${inlineCode(name)} embed !\nmake one with ${commandMention('/embeds add')}, or check ${commandMention('/embeds list')} for the ones you have`,
+  );
+}
+
+function goneEmbed(guild: Guild, nameKey: string) {
+  return serverEmbed(guild).setDescription(
+    `## already gone !\n${inlineCode(nameKey)} isn't here anymore...`,
+  );
+}
 const JSON_MAX = 6000;
 const MODAL_INPUT_MAX = 4000;
 
@@ -417,18 +430,19 @@ export async function handleEmbedComponents(
     }
 
     const existing = getEmbed(interaction.guildId, nameKey);
-    const embed = serverEmbed(interaction.guild);
 
     if (!existing) {
-      embed.setDescription(
-        `## already gone !\n${inlineCode(nameKey)} isn't here anymore...`,
-      );
-    } else {
-      deleteEmbed(interaction.guildId, nameKey);
-      embed.setDescription(
-        `## deleted the ${inlineCode(existing.name)} embed !`,
-      );
+      await interaction.update({
+        embeds: [goneEmbed(interaction.guild, nameKey)],
+        components: [],
+      });
+      return;
     }
+
+    deleteEmbed(interaction.guildId, nameKey);
+    const embed = serverEmbed(interaction.guild).setDescription(
+      `## deleted the ${inlineCode(existing.name)} embed !`,
+    );
 
     await interaction.update({ embeds: [embed], components: [] });
     return;
@@ -437,7 +451,8 @@ export async function handleEmbedComponents(
   const record = getEmbed(interaction.guildId, nameKey);
   if (!record) {
     await interaction.reply({
-      content: "this embed doesn't exist anymore...",
+      embeds: [goneEmbed(interaction.guild, nameKey)],
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -495,13 +510,8 @@ export async function handleEmbedComponents(
   updateEmbed(interaction.guildId, record.name, validation.data);
   const updated = getEmbed(interaction.guildId, record.name)!;
 
-  if (interaction.isFromMessage()) {
-    await interaction.update(panelPayload(updated));
-  } else {
-    await interaction.reply({
-      content: `updated the ${inlineCode(updated.name)} embed c:`,
-    });
-  }
+  if (!interaction.isFromMessage()) return;
+  await interaction.update(panelPayload(updated));
 }
 
 export async function respondWithEmbedNames(
@@ -619,9 +629,11 @@ export const embeds: SlashCommand = {
       const created = createEmbed(guildId, name, {});
 
       if (!created) {
-        await interaction.reply({
-          content: `there's already an embed named ${inlineCode(name)}. change it with ${inlineCode('/embeds edit')}`,
-        });
+        const embed = serverEmbed(interaction.guild).setDescription(
+          `## ${inlineCode(name)} already exists !\nchange it with ${commandMention('/embeds edit')}, or pick another name`,
+        );
+
+        await interaction.reply({ embeds: [embed] });
         return;
       }
 
@@ -638,7 +650,7 @@ export const embeds: SlashCommand = {
 
       if (!record) {
         await interaction.reply({
-          content: `there's no embed named ${inlineCode(name)} yet,, make one with ${inlineCode('/embeds add')}`,
+          embeds: [noSavedEmbed(interaction.guild, name)],
         });
         return;
       }
@@ -685,7 +697,7 @@ export const embeds: SlashCommand = {
 
       if (!record) {
         await interaction.reply({
-          content: `no embed named ${inlineCode(name)},, see them all with ${inlineCode('/embeds list')}`,
+          embeds: [noSavedEmbed(interaction.guild, name)],
         });
         return;
       }
@@ -707,7 +719,7 @@ export const embeds: SlashCommand = {
 
       if (!record) {
         await interaction.reply({
-          content: `no embed named ${inlineCode(name)},, see them all with ${inlineCode('/embeds list')}`,
+          embeds: [noSavedEmbed(interaction.guild, name)],
         });
         return;
       }

@@ -19,10 +19,17 @@ import { getCurrency } from '../services/economy/guild.js';
 import { paginate, applyPage } from '../utils/pagination.js';
 import { registerPage } from '../services/pageRegistry.js';
 import { serverEmbed, userEmbed, NO_DMS } from '../utils/style.js';
+import { commandMention } from '../utils/commandMentions.js';
 
 const NAME_MAX = 50;
 
 const ADMIN_SUBS = new Set(['add', 'remove']);
+
+function notForSaleEmbed(guild: Guild, name: string) {
+  return serverEmbed(guild).setDescription(
+    `## ${inlineCode(name)} isn't for sale !\nsee what is with ${commandMention('/shop list')}`,
+  );
+}
 
 function shopPage(guild: Guild, _userId: string, page: number) {
   const entries = listShop(guild.id);
@@ -196,7 +203,7 @@ export const shop: SlashCommand = {
 
       if (!listing) {
         await interaction.reply({
-          content: `${inlineCode(name)} isn't for sale !`,
+          embeds: [notForSaleEmbed(interaction.guild, name)],
         });
         return;
       }
@@ -222,14 +229,17 @@ export const shop: SlashCommand = {
       const currency = getCurrency(guildId);
 
       if (!result.ok) {
-        let message: string;
-        if (result.reason === 'poor') {
-          message = `you need ${currency.emoji} **${result.price.toLocaleString('en-US')}** for that,, you only have ${result.balance.toLocaleString('en-US')} !`;
-        } else if (result.reason === 'sold-out') {
-          message = "it's sold out :c come back later !";
-        } else {
-          message = `${inlineCode(name)} isn't for sale !`;
+        if (result.reason === 'no-listing') {
+          await interaction.reply({
+            embeds: [notForSaleEmbed(interaction.guild, name)],
+          });
+          return;
         }
+
+        const message =
+          result.reason === 'poor'
+            ? `you need ${currency.emoji} **${result.price.toLocaleString('en-US')}** for that,, you only have ${result.balance.toLocaleString('en-US')} !`
+            : "it's sold out :c come back later !";
         await interaction.reply({ content: message });
         return;
       }
@@ -260,9 +270,11 @@ export const shop: SlashCommand = {
 
       const item = getItem(guildId, name);
       if (!item) {
-        await interaction.reply({
-          content: `there's no item called ${inlineCode(name)},, make it first with ${inlineCode('/items add')}`,
-        });
+        const embed = serverEmbed(interaction.guild).setDescription(
+          `## there's no ${inlineCode(name)} item !\nmake it first with ${commandMention('/items add')}`,
+        );
+
+        await interaction.reply({ embeds: [embed] });
         return;
       }
 
@@ -291,9 +303,11 @@ export const shop: SlashCommand = {
       const removed = removeListing(guildId, name);
 
       if (!removed) {
-        await interaction.reply({
-          content: `${inlineCode(name)} isn't in the shop !`,
-        });
+        const embed = serverEmbed(interaction.guild).setDescription(
+          `## ${inlineCode(name)} isn't in the shop !\nsee what is with ${commandMention('/shop list')}`,
+        );
+
+        await interaction.reply({ embeds: [embed] });
         return;
       }
 
