@@ -8,7 +8,8 @@ import {
   isLevelingEnabled,
   MAX_LEVEL,
 } from '../services/levels/store.js';
-import { userEmbed, NO_DMS } from '../utils/style.js';
+import { serverEmbed, userEmbed, NO_DMS } from '../utils/style.js';
+import { commandMention } from '../utils/commandMentions.js';
 
 export const level: SlashCommand = {
   data: new SlashCommandBuilder()
@@ -30,9 +31,11 @@ export const level: SlashCommand = {
     }
 
     if (!isLevelingEnabled(interaction.guildId)) {
-      await interaction.reply({
-        content: 'leveling is turned off in this server :c',
-      });
+      const embed = serverEmbed(interaction.guild).setDescription(
+        `## leveling is turned off in this server :c\n-# an admin can turn it on with ${commandMention('/settings set levels')}`,
+      );
+
+      await interaction.reply({ embeds: [embed] });
       return;
     }
 

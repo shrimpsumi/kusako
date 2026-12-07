@@ -9,7 +9,8 @@ import {
   isGameEnabled,
 } from '../services/games/store.js';
 import { formatDuration } from '../dsl/args.js';
-import { userEmbed, NO_DMS } from '../utils/style.js';
+import { serverEmbed, userEmbed, NO_DMS } from '../utils/style.js';
+import { commandMention } from '../utils/commandMentions.js';
 
 const LINES = [
   'thank u for the pats!! here, take {{pay}} 𐔌˙.',
@@ -35,9 +36,11 @@ export const pat: SlashCommand = {
     const userId = interaction.user.id;
 
     if (!isGameEnabled(guildId, 'pat')) {
-      await interaction.reply({
-        content: 'head pats are turned off in this server :c',
-      });
+      const embed = serverEmbed(interaction.guild).setDescription(
+        `## head pats are turned off in this server :c\n-# an admin can turn them on with ${commandMention('/settings set pat')}`,
+      );
+
+      await interaction.reply({ embeds: [embed] });
       return;
     }
 

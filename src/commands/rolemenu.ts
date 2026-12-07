@@ -225,10 +225,11 @@ async function runAdd(
   }
 
   if (!createRoleMenu(guild.id, name, readSettings(interaction))) {
-    await interaction.reply({
-      content: `there's already a ${inlineCode(roleMenuKey(name))} role menu. change it with ${commandMention('/rolemenu roles')}`,
-      flags: MessageFlags.Ephemeral,
-    });
+    const embed = serverEmbed(guild).setDescription(
+      `## ${inlineCode(roleMenuKey(name))} already exists !\nchange its roles with ${commandMention('/rolemenu roles')}, or pick another name`,
+    );
+
+    await interaction.reply({ embeds: [embed] });
     return;
   }
 

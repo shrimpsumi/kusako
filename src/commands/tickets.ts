@@ -190,9 +190,9 @@ function typeDetailEmbed(guild: Guild, header: string, type: TicketType) {
   });
 }
 
-function noTypeEmbed(guild: Guild, key: string) {
+function noTypeEmbed(guild: Guild, ...keys: string[]) {
   return serverEmbed(guild).setDescription(
-    `## there's no ${inlineCode(key)} ticket type !\nmake one with ${commandMention('/tickets add')}, or check ${commandMention('/tickets list')}`,
+    `## there's no ${keys.map((key) => inlineCode(key)).join(' or ')} ticket type !\nmake one with ${commandMention('/tickets add')}, or check ${commandMention('/tickets list')}`,
   );
 }
 
@@ -257,10 +257,11 @@ async function runTypeAdd(
   const made = createTicketType(guild.id, key, { ...look, label });
 
   if (!made) {
-    await interaction.reply({
-      content: `there's already a ${inlineCode(key)} ticket type. edit it with ${commandMention('/tickets edit')}`,
-      flags: MessageFlags.Ephemeral,
-    });
+    const embed = serverEmbed(guild).setDescription(
+      `## ${inlineCode(key)} already exists !\nchange it with ${commandMention('/tickets edit')}, or pick another key`,
+    );
+
+    await interaction.reply({ embeds: [embed] });
     return;
   }
 
@@ -455,10 +456,7 @@ async function runPanel(
   }
 
   if (missing.length > 0) {
-    await interaction.reply({
-      content: `i don't have a ticket type called ${missing.map((key) => inlineCode(key)).join(' or ')} !`,
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply({ embeds: [noTypeEmbed(guild, ...missing)] });
     return;
   }
 
