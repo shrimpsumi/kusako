@@ -157,13 +157,14 @@ export function registerInteractionCreate(client: SakoClient): void {
         const key = parts[1] ?? '';
         const scope = parts.slice(2, -1).join(':');
 
-        const payload = buildPage(
+        await interaction.deferUpdate();
+        const payload = await buildPage(
           key,
           interaction.guild,
           scope || interaction.user.id,
           Number(raw),
         );
-        if (payload) await interaction.update(payload);
+        if (payload) await interaction.editReply(payload);
       } catch (err) {
         logger.error({ err, id: interaction.customId }, 'pagination failed');
       }
