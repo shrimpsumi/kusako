@@ -1,5 +1,6 @@
 import { db } from '../../db.js';
 import { getGuildSetting, setGuildSetting } from '../guildSettings.js';
+import type { BoardRow } from '../leaderboard.js';
 
 export const XP_MIN = 1;
 export const XP_MAX = 10;
@@ -31,6 +32,16 @@ export function getXp(guildId: string, userId: string): number {
     .get(guildId, userId) as { xp: number } | undefined;
 
   return row ? row.xp : 0;
+}
+
+export function xpBoard(guildId: string): BoardRow[] {
+  return db()
+    .prepare(
+      `SELECT user_id AS userId, xp AS value FROM member_xp
+       WHERE guild_id = ?
+       ORDER BY xp DESC, updated_at ASC`,
+    )
+    .all(guildId) as BoardRow[];
 }
 
 export interface XpResult {

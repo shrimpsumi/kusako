@@ -250,6 +250,9 @@ CREATE TABLE IF NOT EXISTS balances (
   PRIMARY KEY (guild_id, user_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_balances_board
+  ON balances (guild_id, balance DESC, updated_at);
+
 CREATE TABLE IF NOT EXISTS transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   guild_id TEXT NOT NULL,
@@ -270,6 +273,9 @@ CREATE TABLE IF NOT EXISTS member_xp (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (guild_id, user_id)
 );
+
+CREATE INDEX IF NOT EXISTS idx_member_xp_board
+  ON member_xp (guild_id, xp DESC, updated_at);
 
 CREATE TABLE IF NOT EXISTS boosters (
   guild_id TEXT NOT NULL,

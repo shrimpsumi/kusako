@@ -19,6 +19,22 @@ function lineCount(text: string): number {
   return text.split('\n').length;
 }
 
+export function clampPage(page: number, total: number): number {
+  const requested = Number.isFinite(page) ? Math.trunc(page) : 0;
+  return Math.min(Math.max(requested, 0), total - 1);
+}
+
+export function slicePage<T>(items: T[], page: number, size: number) {
+  const total = Math.max(1, Math.ceil(items.length / size));
+  const index = clampPage(page, total);
+
+  return {
+    items: items.slice(index * size, (index + 1) * size),
+    index,
+    total,
+  };
+}
+
 export function paginate(
   blocks: string[],
   header: string | null,
@@ -60,8 +76,7 @@ export function paginate(
   if (pages.length === 0) pages.push([]);
 
   const total = pages.length;
-  const requested = Number.isFinite(page) ? Math.trunc(page) : 0;
-  const index = Math.min(Math.max(requested, 0), total - 1);
+  const index = clampPage(page, total);
   const body = pages[index]!.join(separator);
   const description = [header, body || null, hint]
     .filter((part) => part !== null)

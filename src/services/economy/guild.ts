@@ -1,5 +1,6 @@
 import { db } from '../../db.js';
 import { getGuildSetting, setGuildSetting } from '../guildSettings.js';
+import type { BoardRow } from '../leaderboard.js';
 
 export interface Currency {
   name: string;
@@ -26,6 +27,16 @@ export function getBalance(guildId: string, userId: string): number {
     .get(guildId, userId) as { balance: number } | undefined;
 
   return row ? row.balance : 0;
+}
+
+export function balanceBoard(guildId: string): BoardRow[] {
+  return db()
+    .prepare(
+      `SELECT user_id AS userId, balance AS value FROM balances
+       WHERE guild_id = ?
+       ORDER BY balance DESC, updated_at ASC`,
+    )
+    .all(guildId) as BoardRow[];
 }
 
 export interface ModifyResult {
