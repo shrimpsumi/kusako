@@ -36,6 +36,7 @@ import {
   type RoleMenu,
 } from '../services/roleMenus/store.js';
 import { logger } from '../logger.js';
+import { userEmbed } from '../utils/style.js';
 import { downloadFile, uploadLimit } from './files.js';
 import {
   BUTTONS_PER_ROW,
@@ -239,7 +240,12 @@ async function sendEphemeral(
         await interaction.deferUpdate().catch(() => null);
       } else {
         await interaction
-          .reply({ content: 'done !', flags: MessageFlags.Ephemeral })
+          .reply({
+            embeds: [
+              userEmbed(interaction.user).setDescription('## all done !'),
+            ],
+            flags: MessageFlags.Ephemeral,
+          })
           .catch(() => null);
       }
     }
