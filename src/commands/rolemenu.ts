@@ -36,6 +36,8 @@ import {
 import { STYLE_IDS } from '../services/buttons/registry.js';
 import { commandMention } from '../utils/commandMentions.js';
 import { serverEmbed, NO_DMS } from '../utils/style.js';
+import { paginate, applyPage } from '../utils/pagination.js';
+import { registerPage } from '../services/pageRegistry.js';
 
 const PLACEHOLDER_MAX = 150;
 
@@ -304,24 +306,18 @@ async function runShow(
   await interaction.reply({ embeds: [menuEmbed(guild, menu.name, menu)] });
 }
 
-async function runList(
-  interaction: ChatInputCommandInteraction,
-  guild: Guild,
-): Promise<void> {
+function roleMenusPage(guild: Guild, _userId: string, page: number) {
   const all = listRoleMenus(guild.id);
 
   if (all.length === 0) {
-    await interaction.reply({
-      embeds: [
-        serverEmbed(guild)
-          .setTitle('role menus !')
-          .setColor(0xaeb4c5)
-          .setDescription(
-            `none yet,, make one with ${commandMention('/rolemenu add')}`,
-          ),
-      ],
-    });
-    return;
+    const embed = serverEmbed(guild)
+      .setTitle('role menus !')
+      .setColor(0xaeb4c5)
+      .setDescription(
+        `none yet,, make one with ${commandMention('/rolemenu add')}`,
+      );
+
+    return { embeds: [embed], components: [] };
   }
 
   const blocks = all.map((menu) => {
@@ -339,15 +335,14 @@ async function runList(
     '-# learn about role menus on the docs [soon] ! <:shrimpy:1548714907019518082>',
   ].join('\n');
 
-  await interaction.reply({
-    embeds: [
-      serverEmbed(guild)
-        .setTitle('role menus !')
-        .setColor(0xaeb4c5)
-        .setDescription([blocks.join('\n'), '', hint].join('\n')),
-    ],
-  });
+  const current = paginate(blocks, null, hint, page, '\n');
+  const embed = serverEmbed(guild).setTitle('role menus !').setColor(0xaeb4c5);
+  const components = applyPage(embed, 'rolemenus', current);
+
+  return { embeds: [embed], components };
 }
+
+registerPage('rolemenus', roleMenusPage);
 
 async function runRemove(
   interaction: ChatInputCommandInteraction,
@@ -474,7 +469,8 @@ export const rolemenu: SlashCommand = {
     else if (sub === 'edit') await runEdit(interaction, guild);
     else if (sub === 'roles') await runRoles(interaction, guild);
     else if (sub === 'show') await runShow(interaction, guild);
-    else if (sub === 'list') await runList(interaction, guild);
+    else if (sub === 'list')
+      await interaction.reply(roleMenusPage(guild, interaction.user.id, 0));
     else if (sub === 'remove') await runRemove(interaction, guild);
   },
 };

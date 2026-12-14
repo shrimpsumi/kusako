@@ -45,6 +45,8 @@ import {
 import { parse } from '../dsl/parser.js';
 import { evaluate } from '../dsl/evaluate.js';
 import { serverEmbed, NO_DMS } from '../utils/style.js';
+import { paginate, applyPage } from '../utils/pagination.js';
+import { registerPage } from '../services/pageRegistry.js';
 
 const LABEL_MAX = 80;
 const GREETING_MAX = 2000;
@@ -370,24 +372,18 @@ async function runTypeRemove(
   });
 }
 
-async function runTypeList(
-  interaction: ChatInputCommandInteraction,
-  guild: Guild,
-): Promise<void> {
+function ticketTypesPage(guild: Guild, _userId: string, page: number) {
   const all = listTicketTypes(guild.id);
 
   if (all.length === 0) {
-    await interaction.reply({
-      embeds: [
-        serverEmbed(guild)
-          .setTitle('ticket types !')
-          .setColor(0xd9c679)
-          .setDescription(
-            `none yet,, make one with ${commandMention('/tickets add')}, then put its button somewhere with ${commandMention('/tickets panel')}`,
-          ),
-      ],
-    });
-    return;
+    const embed = serverEmbed(guild)
+      .setTitle('ticket types !')
+      .setColor(0xd9c679)
+      .setDescription(
+        `none yet,, make one with ${commandMention('/tickets add')}, then put its button somewhere with ${commandMention('/tickets panel')}`,
+      );
+
+    return { embeds: [embed], components: [] };
   }
 
   const { live, archive } = getTicketCategories(guild.id);
@@ -414,15 +410,16 @@ async function runTypeList(
     `-# ${where}`,
   ].join('\n');
 
-  await interaction.reply({
-    embeds: [
-      serverEmbed(guild)
-        .setTitle('ticket types !')
-        .setColor(0xd9c679)
-        .setDescription([blocks.join('\n'), '', hint].join('\n')),
-    ],
-  });
+  const current = paginate(blocks, null, hint, page, '\n');
+  const embed = serverEmbed(guild)
+    .setTitle('ticket types !')
+    .setColor(0xd9c679);
+  const components = applyPage(embed, 'tickets', current);
+
+  return { embeds: [embed], components };
 }
+
+registerPage('tickets', ticketTypesPage);
 
 async function runTypeShow(
   interaction: ChatInputCommandInteraction,
@@ -674,7 +671,8 @@ export const tickets: SlashCommand = {
     else if (sub === 'edit') await runTypeEdit(interaction, guild);
     else if (sub === 'greeting') await runTypeGreeting(interaction, guild);
     else if (sub === 'remove') await runTypeRemove(interaction, guild);
-    else if (sub === 'list') await runTypeList(interaction, guild);
+    else if (sub === 'list')
+      await interaction.reply(ticketTypesPage(guild, interaction.user.id, 0));
     else if (sub === 'show') await runTypeShow(interaction, guild);
   },
 };
