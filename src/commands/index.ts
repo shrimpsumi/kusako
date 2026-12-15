@@ -11,6 +11,8 @@ import { modifyinventory } from './modifyinventory.js';
 import { embeds } from './embeds.js';
 import { events } from './events.js';
 import { shop } from './shop.js';
+import { buy } from './buy.js';
+import { modifyshop } from './modifyshop.js';
 import { pat } from './pat.js';
 import { levels } from './levels.js';
 import { level } from './level.js';
@@ -39,6 +41,8 @@ export const commands: SlashCommand[] = [
   embeds,
   events,
   shop,
+  buy,
+  modifyshop,
   pat,
   levels,
   level,

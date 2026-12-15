@@ -23,7 +23,7 @@ export function inventoryPage(guild: Guild, targetId: string, page: number) {
       [
         'nothing in here yet...',
         '',
-        `<:arrowright:1545483910022959194> see what's for sale with ${commandMention('/shop list')}`,
+        `<:arrowright:1545483910022959194> see what's for sale with ${commandMention('/shop')}`,
       ].join('\n'),
     );
 
