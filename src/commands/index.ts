@@ -14,6 +14,7 @@ import { shop } from './shop.js';
 import { pat } from './pat.js';
 import { levels } from './levels.js';
 import { level } from './level.js';
+import { leaderboard } from './leaderboard.js';
 import { modifylevel } from './modifylevel.js';
 import { send } from './send.js';
 import { buttonresponders } from './buttonresponders.js';
@@ -41,6 +42,7 @@ export const commands: SlashCommand[] = [
   pat,
   levels,
   level,
+  leaderboard,
   modifylevel,
   send,
   buttonresponders,

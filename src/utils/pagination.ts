@@ -85,9 +85,11 @@ export function paginate(
   return { description, index, total };
 }
 
+type PagePosition = Pick<Page, 'index' | 'total'>;
+
 export function pageRow(
   listKey: string,
-  page: Page,
+  page: PagePosition,
 ): ActionRowBuilder<ButtonBuilder> | null {
   if (page.total <= 1) return null;
 
@@ -105,7 +107,7 @@ export function pageRow(
   );
 }
 
-export function pageFooter(page: Page): string {
+export function pageFooter(page: PagePosition): string {
   return `page ${page.index + 1} of ${page.total}`;
 }
 
