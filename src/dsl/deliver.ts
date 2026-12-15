@@ -149,8 +149,7 @@ function roleMenuRows(
         new StringSelectMenuOptionBuilder()
           .setValue(CLEAR_PICK)
           .setLabel('clear roles')
-          .setDescription('removes all your roles from this menu')
-          .setEmoji('❌'),
+          .setEmoji('<:crosss:1582213103993618503>'),
       );
     }
 
