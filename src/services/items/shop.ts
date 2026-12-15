@@ -12,6 +12,10 @@ export interface Listing {
   updatedAt: number;
 }
 
+export type ListingEdit = Partial<
+  Pick<Listing, 'price' | 'stock' | 'requiredRoleId'>
+>;
+
 export interface ShopEntry {
   item: Item;
   listing: Listing;
@@ -96,28 +100,53 @@ export function listShop(guildId: string): ShopEntry[] {
   }));
 }
 
-export function setListing(
+export function createListing(
   guildId: string,
   itemName: string,
   price: number,
   stock: number | null,
   requiredRoleId: string | null,
-): boolean {
-  if (!getItem(guildId, itemName)) return false;
+): Listing | null {
+  if (!getItem(guildId, itemName)) return null;
 
   const now = Date.now();
-  db()
+  const result = db()
     .prepare(
       `INSERT INTO shop_listings
         (guild_id, item_key, price, stock, required_role_id, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (guild_id, item_key)
-       DO UPDATE SET price = excluded.price, stock = excluded.stock,
-         required_role_id = excluded.required_role_id, updated_at = excluded.updated_at`,
+       ON CONFLICT (guild_id, item_key) DO NOTHING`,
     )
     .run(guildId, key(itemName), price, stock, requiredRoleId, now, now);
 
-  return true;
+  return result.changes > 0 ? getListing(guildId, itemName) : null;
+}
+
+export function editListing(
+  guildId: string,
+  itemName: string,
+  edit: ListingEdit,
+): Listing | null {
+  const existing = getListing(guildId, itemName);
+  if (!existing) return null;
+
+  const next = { ...existing, ...edit };
+  db()
+    .prepare(
+      `UPDATE shop_listings
+       SET price = ?, stock = ?, required_role_id = ?, updated_at = ?
+       WHERE guild_id = ? AND item_key = ?`,
+    )
+    .run(
+      next.price,
+      next.stock,
+      next.requiredRoleId,
+      Date.now(),
+      guildId,
+      existing.itemKey,
+    );
+
+  return getListing(guildId, itemName);
 }
 
 export function removeListing(guildId: string, itemName: string): boolean {

@@ -2,22 +2,49 @@ import {
   SlashCommandBuilder,
   PermissionFlagsBits,
   inlineCode,
+  type Guild,
 } from 'discord.js';
 
 import type { SlashCommand } from '../client.js';
-import { getItem } from '../services/items/store.js';
+import { getItem, type Item } from '../services/items/store.js';
 import {
-  getListing,
-  setListing,
+  createListing,
+  editListing,
   removeListing,
+  type Listing,
+  type ListingEdit,
 } from '../services/items/shop.js';
 import { getCurrency } from '../services/economy/guild.js';
-import { serverEmbed, NO_DMS } from '../utils/style.js';
+import { serverEmbed, failureEmbed, NO_DMS } from '../utils/style.js';
 import { commandMention } from '../utils/commandMentions.js';
 import { respondWithItemNames } from './items.js';
 import { respondWithListingNames } from './shop.js';
 
 const NAME_MAX = 50;
+
+function stockFrom(option: number): number | null {
+  return option === 0 ? null : option;
+}
+
+function listingEmbed(
+  guild: Guild,
+  title: string,
+  item: Item,
+  listing: Listing,
+) {
+  const currency = getCurrency(guild.id);
+  const details = [
+    `${currency.emoji} ${listing.price.toLocaleString('en-US')}`,
+    listing.stock === null ? 'unlimited stock' : `${listing.stock} in stock`,
+    listing.requiredRoleId ? `needs <@&${listing.requiredRoleId}>` : null,
+  ].filter((d) => d !== null);
+
+  return serverEmbed(guild)
+    .setTitle(title)
+    .setDescription(
+      `${item.emoji ?? '📦'} **${item.name}**\n-# ${details.join(' · ')}`,
+    );
+}
 
 export const modifyshop: SlashCommand = {
   data: new SlashCommandBuilder()
@@ -27,7 +54,7 @@ export const modifyshop: SlashCommand = {
     .addSubcommand((sub) =>
       sub
         .setName('add')
-        .setDescription('put an item in the shop, or update its listing')
+        .setDescription('put an item in the shop')
         .addStringOption((o) =>
           o
             .setName('item')
@@ -54,6 +81,45 @@ export const modifyshop: SlashCommand = {
           o
             .setName('requiredrole')
             .setDescription('only members with this role can buy it')
+            .setRequired(false),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('edit')
+        .setDescription('change a listing, blank options stay the same')
+        .addStringOption((o) =>
+          o
+            .setName('item')
+            .setDescription('the listing to change')
+            .setMaxLength(NAME_MAX)
+            .setRequired(true)
+            .setAutocomplete(true),
+        )
+        .addIntegerOption((o) =>
+          o
+            .setName('price')
+            .setDescription('the new price')
+            .setMinValue(1)
+            .setRequired(false),
+        )
+        .addIntegerOption((o) =>
+          o
+            .setName('stock')
+            .setDescription('how many can be bought, 0 = unlimited')
+            .setMinValue(0)
+            .setRequired(false),
+        )
+        .addRoleOption((o) =>
+          o
+            .setName('requiredrole')
+            .setDescription('only members with this role can buy it')
+            .setRequired(false),
+        )
+        .addBooleanOption((o) =>
+          o
+            .setName('clear_role')
+            .setDescription('remove the required role so anyone can buy it')
             .setRequired(false),
         ),
     )
@@ -103,23 +169,83 @@ export const modifyshop: SlashCommand = {
         return;
       }
 
-      const existed = getListing(guildId, name) !== null;
-      const stock = stockOption === 0 ? null : stockOption;
-      setListing(guildId, name, price, stock, requiredRole?.id ?? null);
-
-      const currency = getCurrency(guildId);
-      const details = [
-        `${currency.emoji} ${price.toLocaleString('en-US')}`,
-        stock === null ? 'unlimited stock' : `${stock} in stock`,
-        requiredRole ? `needs ${requiredRole.toString()}` : null,
-      ].filter((d) => d !== null);
-      const embed = serverEmbed(interaction.guild)
-        .setTitle(existed ? 'listing updated !' : 'up for sale !')
-        .setDescription(
-          `${item.emoji ?? '📦'} **${item.name}**\n-# ${details.join(' · ')}`,
+      const listing = createListing(
+        guildId,
+        name,
+        price,
+        stockFrom(stockOption),
+        requiredRole?.id ?? null,
+      );
+      if (!listing) {
+        const embed = serverEmbed(interaction.guild).setDescription(
+          `## ${inlineCode(item.name)} is already in the shop !\nchange it with ${commandMention('/modifyshop edit')}`,
         );
 
-      await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ embeds: [embed] });
+        return;
+      }
+
+      await interaction.reply({
+        embeds: [
+          listingEmbed(interaction.guild, 'up for sale !', item, listing),
+        ],
+      });
+      return;
+    }
+
+    if (sub === 'edit') {
+      const price = interaction.options.getInteger('price');
+      const stockOption = interaction.options.getInteger('stock');
+      const requiredRole = interaction.options.getRole('requiredrole');
+      const clearRole = interaction.options.getBoolean('clear_role') ?? false;
+
+      if (
+        price === null &&
+        stockOption === null &&
+        requiredRole === null &&
+        !clearRole
+      ) {
+        await interaction.reply({
+          embeds: [
+            failureEmbed(
+              'give me something to change (price, stock, requiredrole, or clear_role) !!',
+            ),
+          ],
+        });
+        return;
+      }
+
+      if (requiredRole && clearRole) {
+        await interaction.reply({
+          embeds: [
+            failureEmbed('pick either requiredrole or clear_role, not both !'),
+          ],
+        });
+        return;
+      }
+
+      const edit: ListingEdit = {};
+      if (price !== null) edit.price = price;
+      if (stockOption !== null) edit.stock = stockFrom(stockOption);
+      if (requiredRole) edit.requiredRoleId = requiredRole.id;
+      if (clearRole) edit.requiredRoleId = null;
+
+      const item = getItem(guildId, name);
+      const listing = editListing(guildId, name, edit);
+      if (!item || !listing) {
+        const embed = serverEmbed(interaction.guild).setDescription(
+          `## ${inlineCode(name)} isn't in the shop !\nput it up for sale with ${commandMention('/modifyshop add')}`,
+        );
+
+        await interaction.reply({ embeds: [embed] });
+        return;
+      }
+
+      await interaction.reply({
+        embeds: [
+          listingEmbed(interaction.guild, 'listing updated !', item, listing),
+        ],
+      });
       return;
     }
 
