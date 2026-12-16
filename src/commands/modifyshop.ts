@@ -22,7 +22,7 @@ import { respondWithListingNames } from './shop.js';
 
 const NAME_MAX = 50;
 
-function stockFrom(option: number): number | null {
+function zeroAsNone(option: number): number | null {
   return option === 0 ? null : option;
 }
 
@@ -36,6 +36,7 @@ function listingEmbed(
   const details = [
     `${currency.emoji} ${listing.price.toLocaleString('en-US')}`,
     listing.stock === null ? 'unlimited stock' : `${listing.stock} in stock`,
+    listing.limit !== null ? `${listing.limit} per person` : null,
     listing.requiredRoleId ? `needs <@&${listing.requiredRoleId}>` : null,
   ].filter((d) => d !== null);
 
@@ -77,6 +78,13 @@ export const modifyshop: SlashCommand = {
             .setMinValue(0)
             .setRequired(false),
         )
+        .addIntegerOption((o) =>
+          o
+            .setName('limit')
+            .setDescription('how many each person can buy, 0 = no limit')
+            .setMinValue(0)
+            .setRequired(false),
+        )
         .addRoleOption((o) =>
           o
             .setName('requiredrole')
@@ -107,6 +115,13 @@ export const modifyshop: SlashCommand = {
           o
             .setName('stock')
             .setDescription('how many can be bought, 0 = unlimited')
+            .setMinValue(0)
+            .setRequired(false),
+        )
+        .addIntegerOption((o) =>
+          o
+            .setName('limit')
+            .setDescription('how many each person can buy, 0 = no limit')
             .setMinValue(0)
             .setRequired(false),
         )
@@ -157,6 +172,7 @@ export const modifyshop: SlashCommand = {
     if (sub === 'add') {
       const price = interaction.options.getInteger('price', true);
       const stockOption = interaction.options.getInteger('stock') ?? 0;
+      const limitOption = interaction.options.getInteger('limit') ?? 0;
       const requiredRole = interaction.options.getRole('requiredrole');
 
       const item = getItem(guildId, name);
@@ -171,9 +187,9 @@ export const modifyshop: SlashCommand = {
 
       const listing = createListing(guildId, name, {
         price,
-        stock: stockFrom(stockOption),
+        stock: zeroAsNone(stockOption),
         requiredRoleId: requiredRole?.id ?? null,
-        limit: null,
+        limit: zeroAsNone(limitOption),
       });
       if (!listing) {
         const embed = serverEmbed(interaction.guild).setDescription(
@@ -195,19 +211,21 @@ export const modifyshop: SlashCommand = {
     if (sub === 'edit') {
       const price = interaction.options.getInteger('price');
       const stockOption = interaction.options.getInteger('stock');
+      const limitOption = interaction.options.getInteger('limit');
       const requiredRole = interaction.options.getRole('requiredrole');
       const clearRole = interaction.options.getBoolean('clear_role') ?? false;
 
       if (
         price === null &&
         stockOption === null &&
+        limitOption === null &&
         requiredRole === null &&
         !clearRole
       ) {
         await interaction.reply({
           embeds: [
             failureEmbed(
-              'give me something to change (price, stock, requiredrole, or clear_role) !!',
+              'give me something to change (price, stock, limit, requiredrole, or clear_role) !!',
             ),
           ],
         });
@@ -225,7 +243,8 @@ export const modifyshop: SlashCommand = {
 
       const edit: Partial<ListingTerms> = {};
       if (price !== null) edit.price = price;
-      if (stockOption !== null) edit.stock = stockFrom(stockOption);
+      if (stockOption !== null) edit.stock = zeroAsNone(stockOption);
+      if (limitOption !== null) edit.limit = zeroAsNone(limitOption);
       if (requiredRole) edit.requiredRoleId = requiredRole.id;
       if (clearRole) edit.requiredRoleId = null;
 

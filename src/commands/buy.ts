@@ -1,12 +1,43 @@
 import { SlashCommandBuilder, inlineCode } from 'discord.js';
 
 import type { SlashCommand } from '../client.js';
-import { getListing, purchase } from '../services/items/shop.js';
-import { getCurrency } from '../services/economy/guild.js';
+import { getItem } from '../services/items/store.js';
+import {
+  getListing,
+  purchase,
+  type PurchaseRefusal,
+} from '../services/items/shop.js';
+import { getCurrency, type Currency } from '../services/economy/guild.js';
 import { userEmbed, NO_DMS } from '../utils/style.js';
 import { respondWithListingNames, notForSaleEmbed } from './shop.js';
 
 const NAME_MAX = 50;
+
+function refusalMessage(
+  refusal: PurchaseRefusal,
+  item: string,
+  currency: Currency,
+): string {
+  if (refusal.reason === 'sold-out') {
+    return "it's sold out; come back later !";
+  }
+
+  if (refusal.reason === 'low-stock') {
+    return `there's only ${refusal.stock} **${item}** left in stock !`;
+  }
+
+  if (refusal.reason === 'limit') {
+    const { limit, bought } = refusal;
+    if (bought >= limit) {
+      const count = limit === 1 ? '' : `${bought} `;
+      return `you already bought ${count}**${item}**, it's only ${limit} per person !`;
+    }
+    const more = bought > 0 ? ' more' : '';
+    return `that's too many **${item}**... you can buy ${limit - bought}${more} !`;
+  }
+
+  return `you need ${currency.emoji} **${refusal.total.toLocaleString('en-US')}** for that,, you only have ${refusal.balance.toLocaleString('en-US')} !`;
+}
 
 export const buy: SlashCommand = {
   data: new SlashCommandBuilder()
@@ -19,6 +50,13 @@ export const buy: SlashCommand = {
         .setMaxLength(NAME_MAX)
         .setRequired(true)
         .setAutocomplete(true),
+    )
+    .addIntegerOption((o) =>
+      o
+        .setName('amount')
+        .setDescription('how many')
+        .setMinValue(1)
+        .setRequired(false),
     ) as SlashCommandBuilder,
 
   autocomplete: respondWithListingNames,
@@ -33,6 +71,7 @@ export const buy: SlashCommand = {
 
     const guildId = interaction.guildId;
     const name = interaction.options.getString('item', true);
+    const amount = interaction.options.getInteger('amount') ?? 1;
     const listing = getListing(guildId, name);
 
     if (!listing) {
@@ -59,7 +98,7 @@ export const buy: SlashCommand = {
       }
     }
 
-    const result = purchase(guildId, interaction.user.id, name);
+    const result = purchase(guildId, interaction.user.id, name, amount);
     const currency = getCurrency(guildId);
 
     if (!result.ok) {
@@ -70,11 +109,10 @@ export const buy: SlashCommand = {
         return;
       }
 
-      const message =
-        result.reason === 'poor'
-          ? `you need ${currency.emoji} **${result.total.toLocaleString('en-US')}** for that,, you only have ${result.balance.toLocaleString('en-US')} !`
-          : "it's sold out :c come back later !";
-      await interaction.reply({ content: message });
+      const label = getItem(guildId, name)?.name ?? name;
+      await interaction.reply({
+        content: refusalMessage(result, label, currency),
+      });
       return;
     }
 
@@ -86,10 +124,11 @@ export const buy: SlashCommand = {
       result.remainingStock === null
         ? ''
         : `\n-# ${result.remainingStock} left in stock`;
+    const count = amount === 1 ? '' : ` × ${amount.toLocaleString('en-US')}`;
     const embed = userEmbed(interaction.user)
       .setTitle('purchased !')
       .setDescription(
-        `you bought ${item.emoji ?? '📦'} **${item.name}** for ${currency.emoji} **${result.total.toLocaleString('en-US')}** !${usable}${stockLine}`,
+        `you bought ${item.emoji ?? '📦'} **${item.name}**${count} for ${currency.emoji} **${result.total.toLocaleString('en-US')}** !${usable}${stockLine}`,
       );
 
     await interaction.reply({ embeds: [embed] });

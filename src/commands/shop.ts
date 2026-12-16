@@ -6,7 +6,11 @@ import {
 } from 'discord.js';
 
 import type { SlashCommand } from '../client.js';
-import { listShop } from '../services/items/shop.js';
+import {
+  listShop,
+  getPurchased,
+  type Listing,
+} from '../services/items/shop.js';
 import { getCurrency } from '../services/economy/guild.js';
 import { paginate, applyPage } from '../utils/pagination.js';
 import { registerPage } from '../services/pageRegistry.js';
@@ -19,7 +23,27 @@ export function notForSaleEmbed(guild: Guild, name: string) {
   );
 }
 
-function shopPage(guild: Guild, _userId: string, page: number) {
+function termsLine(listing: Listing, bought: number): string {
+  const { stock, limit, requiredRoleId } = listing;
+
+  if (stock !== null && stock <= 0) return 'sold out :c';
+  if (limit !== null && bought >= limit) {
+    return limit === 1
+      ? 'you already bought this one !'
+      : `you already bought all ${limit} !`;
+  }
+
+  return [
+    stock === null ? 'unlimited stock' : `${stock} left`,
+    requiredRoleId ? `<@&${requiredRoleId}> only` : null,
+    limit !== null ? `${limit} per person` : null,
+    limit !== null && bought > 0 ? `you've bought ${bought}` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(' :: ');
+}
+
+function shopPage(guild: Guild, userId: string, page: number) {
   const entries = listShop(guild.id);
 
   if (entries.length === 0) {
@@ -43,23 +67,16 @@ function shopPage(guild: Guild, _userId: string, page: number) {
       `${item.emoji ?? '\u{1F4E6}'}⠀⠀${name}⠀⠀${currency.emoji} \`${listing.price.toLocaleString('en-US')}\``,
     ];
     if (item.description) lines.push(`> ${item.description}`);
-
-    if (soldOut) {
-      lines.push('> sold out :c');
-    } else {
-      const meta = [
-        listing.stock === null ? 'unlimited stock' : `${listing.stock} left`,
-        listing.requiredRoleId ? `<@&${listing.requiredRoleId}> only` : null,
-      ].filter((part) => part !== null);
-      lines.push(`> ${meta.join(' :: ')}`);
-    }
+    lines.push(
+      `> ${termsLine(listing, getPurchased(guild.id, userId, item.name))}`,
+    );
 
     return lines.join('\n');
   });
 
   const current = paginate(blocks, null, hint, page);
   const embed = serverEmbed(guild);
-  const components = applyPage(embed, 'shop', current);
+  const components = applyPage(embed, `shop:${userId}`, current);
 
   return { embeds: [embed], components };
 }
