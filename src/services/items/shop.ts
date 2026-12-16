@@ -8,12 +8,14 @@ export interface Listing {
   price: number;
   stock: number | null;
   requiredRoleId: string | null;
+  limit: number | null;
   createdAt: number;
   updatedAt: number;
 }
 
-export type ListingEdit = Partial<
-  Pick<Listing, 'price' | 'stock' | 'requiredRoleId'>
+export type ListingTerms = Pick<
+  Listing,
+  'price' | 'stock' | 'requiredRoleId' | 'limit'
 >;
 
 export interface ShopEntry {
@@ -21,10 +23,16 @@ export interface ShopEntry {
   listing: Listing;
 }
 
+export type PurchaseRefusal =
+  | { ok: false; reason: 'sold-out' }
+  | { ok: false; reason: 'limit'; limit: number; bought: number }
+  | { ok: false; reason: 'low-stock'; stock: number }
+  | { ok: false; reason: 'poor'; total: number; balance: number };
+
 export type PurchaseResult =
-  | { ok: true; item: Item; price: number; remainingStock: number | null }
-  | { ok: false; reason: 'no-listing' | 'sold-out' }
-  | { ok: false; reason: 'poor'; price: number; balance: number };
+  | { ok: true; item: Item; total: number; remainingStock: number | null }
+  | { ok: false; reason: 'no-listing' }
+  | PurchaseRefusal;
 
 interface ListingRow {
   guild_id: string;
@@ -32,6 +40,7 @@ interface ListingRow {
   price: number;
   stock: number | null;
   required_role_id: string | null;
+  purchase_limit: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -43,6 +52,7 @@ function toListing(row: ListingRow): Listing {
     price: row.price,
     stock: row.stock,
     requiredRoleId: row.required_role_id,
+    limit: row.purchase_limit,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -103,9 +113,7 @@ export function listShop(guildId: string): ShopEntry[] {
 export function createListing(
   guildId: string,
   itemName: string,
-  price: number,
-  stock: number | null,
-  requiredRoleId: string | null,
+  terms: ListingTerms,
 ): Listing | null {
   if (!getItem(guildId, itemName)) return null;
 
@@ -113,11 +121,21 @@ export function createListing(
   const result = db()
     .prepare(
       `INSERT INTO shop_listings
-        (guild_id, item_key, price, stock, required_role_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+        (guild_id, item_key, price, stock, required_role_id, purchase_limit,
+         created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (guild_id, item_key) DO NOTHING`,
     )
-    .run(guildId, key(itemName), price, stock, requiredRoleId, now, now);
+    .run(
+      guildId,
+      key(itemName),
+      terms.price,
+      terms.stock,
+      terms.requiredRoleId,
+      terms.limit,
+      now,
+      now,
+    );
 
   return result.changes > 0 ? getListing(guildId, itemName) : null;
 }
@@ -125,7 +143,7 @@ export function createListing(
 export function editListing(
   guildId: string,
   itemName: string,
-  edit: ListingEdit,
+  edit: Partial<ListingTerms>,
 ): Listing | null {
   const existing = getListing(guildId, itemName);
   if (!existing) return null;
@@ -134,13 +152,15 @@ export function editListing(
   db()
     .prepare(
       `UPDATE shop_listings
-       SET price = ?, stock = ?, required_role_id = ?, updated_at = ?
+       SET price = ?, stock = ?, required_role_id = ?, purchase_limit = ?,
+         updated_at = ?
        WHERE guild_id = ? AND item_key = ?`,
     )
     .run(
       next.price,
       next.stock,
       next.requiredRoleId,
+      next.limit,
       Date.now(),
       guildId,
       existing.itemKey,
@@ -157,50 +177,94 @@ export function removeListing(guildId: string, itemName: string): boolean {
   return result.changes > 0;
 }
 
+export function checkPurchase(
+  listing: Pick<Listing, 'price' | 'stock' | 'limit'>,
+  amount: number,
+  bought: number,
+  balance: number,
+): { ok: true; total: number } | PurchaseRefusal {
+  const { price, stock, limit } = listing;
+  const total = price * amount;
+
+  if (stock !== null && stock <= 0) return { ok: false, reason: 'sold-out' };
+  if (limit !== null && bought + amount > limit) {
+    return { ok: false, reason: 'limit', limit, bought };
+  }
+  if (stock !== null && amount > stock) {
+    return { ok: false, reason: 'low-stock', stock };
+  }
+  if (total > balance) return { ok: false, reason: 'poor', total, balance };
+
+  return { ok: true, total };
+}
+
+export function getPurchased(
+  guildId: string,
+  userId: string,
+  itemName: string,
+): number {
+  const row = db()
+    .prepare(
+      `SELECT quantity FROM shop_purchases
+       WHERE guild_id = ? AND user_id = ? AND item_key = ?`,
+    )
+    .get(guildId, userId, key(itemName)) as { quantity: number } | undefined;
+
+  return row ? row.quantity : 0;
+}
+
 export function purchase(
   guildId: string,
   userId: string,
   itemName: string,
+  amount = 1,
 ): PurchaseResult {
+  if (!Number.isSafeInteger(amount) || amount < 1) {
+    throw new RangeError('purchase amount must be a positive whole number');
+  }
+
   const run = db().transaction((): PurchaseResult => {
     const listing = getListing(guildId, itemName);
     const item = getItem(guildId, itemName);
     if (!listing || !item) return { ok: false, reason: 'no-listing' };
 
-    if (listing.stock !== null && listing.stock <= 0) {
-      return { ok: false, reason: 'sold-out' };
-    }
-
-    const paid = modifyBalance(
-      guildId,
-      userId,
-      -listing.price,
-      `shop ${item.nameKey}`,
+    const check = checkPurchase(
+      listing,
+      amount,
+      getPurchased(guildId, userId, itemName),
+      getBalance(guildId, userId),
     );
-    if (!paid.ok) {
-      return {
-        ok: false,
-        reason: 'poor',
-        price: listing.price,
-        balance: getBalance(guildId, userId),
-      };
-    }
+    if (!check.ok) return check;
 
-    const given = modifyInventory(guildId, userId, itemName, 1);
-    if (!given.ok) throw new Error('shop purchase failed');
+    const { total } = check;
+    const paid = modifyBalance(guildId, userId, -total, `shop ${item.nameKey}`);
+    const given = modifyInventory(guildId, userId, itemName, amount);
+    if (!paid.ok || !given.ok) throw new Error('shop purchase failed');
+
+    const now = Date.now();
+    db()
+      .prepare(
+        `INSERT INTO shop_purchases
+          (guild_id, user_id, item_key, quantity, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (guild_id, user_id, item_key)
+         DO UPDATE SET quantity = quantity + excluded.quantity,
+           updated_at = excluded.updated_at`,
+      )
+      .run(guildId, userId, item.nameKey, amount, now);
 
     let remainingStock: number | null = null;
     if (listing.stock !== null) {
-      remainingStock = listing.stock - 1;
+      remainingStock = listing.stock - amount;
       db()
         .prepare(
           `UPDATE shop_listings SET stock = ?, updated_at = ?
            WHERE guild_id = ? AND item_key = ?`,
         )
-        .run(remainingStock, Date.now(), guildId, listing.itemKey);
+        .run(remainingStock, now, guildId, listing.itemKey);
     }
 
-    return { ok: true, item, price: listing.price, remainingStock };
+    return { ok: true, item, total, remainingStock };
   });
 
   return run();

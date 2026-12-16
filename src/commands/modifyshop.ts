@@ -12,7 +12,7 @@ import {
   editListing,
   removeListing,
   type Listing,
-  type ListingEdit,
+  type ListingTerms,
 } from '../services/items/shop.js';
 import { getCurrency } from '../services/economy/guild.js';
 import { serverEmbed, failureEmbed, NO_DMS } from '../utils/style.js';
@@ -169,13 +169,12 @@ export const modifyshop: SlashCommand = {
         return;
       }
 
-      const listing = createListing(
-        guildId,
-        name,
+      const listing = createListing(guildId, name, {
         price,
-        stockFrom(stockOption),
-        requiredRole?.id ?? null,
-      );
+        stock: stockFrom(stockOption),
+        requiredRoleId: requiredRole?.id ?? null,
+        limit: null,
+      });
       if (!listing) {
         const embed = serverEmbed(interaction.guild).setDescription(
           `## ${inlineCode(item.name)} is already in the shop !\nchange it with ${commandMention('/modifyshop edit')}`,
@@ -224,7 +223,7 @@ export const modifyshop: SlashCommand = {
         return;
       }
 
-      const edit: ListingEdit = {};
+      const edit: Partial<ListingTerms> = {};
       if (price !== null) edit.price = price;
       if (stockOption !== null) edit.stock = stockFrom(stockOption);
       if (requiredRole) edit.requiredRoleId = requiredRole.id;

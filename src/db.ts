@@ -234,9 +234,22 @@ CREATE TABLE IF NOT EXISTS shop_listings (
   price INTEGER NOT NULL,
   stock INTEGER,
   required_role_id TEXT,
+  purchase_limit INTEGER,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (guild_id, item_key),
+  FOREIGN KEY (guild_id, item_key)
+    REFERENCES items (guild_id, name_key)
+    ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS shop_purchases (
+  guild_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  item_key TEXT NOT NULL,
+  quantity INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (guild_id, user_id, item_key),
   FOREIGN KEY (guild_id, item_key)
     REFERENCES items (guild_id, name_key)
     ON DELETE CASCADE
@@ -350,6 +363,13 @@ function migrate(database: Database.Database): void {
       'ALTER TABLE role_menus ADD COLUMN show_clear INTEGER NOT NULL DEFAULT 1',
     );
     logger.info('migrated: role_menus.show_clear');
+  }
+
+  if (!hasColumn(database, 'shop_listings', 'purchase_limit')) {
+    database.exec(
+      'ALTER TABLE shop_listings ADD COLUMN purchase_limit INTEGER',
+    );
+    logger.info('migrated: shop_listings.purchase_limit');
   }
 
   if (hasTable(database, 'game_stats')) {

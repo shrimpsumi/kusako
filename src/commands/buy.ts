@@ -72,7 +72,7 @@ export const buy: SlashCommand = {
 
       const message =
         result.reason === 'poor'
-          ? `you need ${currency.emoji} **${result.price.toLocaleString('en-US')}** for that,, you only have ${result.balance.toLocaleString('en-US')} !`
+          ? `you need ${currency.emoji} **${result.total.toLocaleString('en-US')}** for that,, you only have ${result.balance.toLocaleString('en-US')} !`
           : "it's sold out :c come back later !";
       await interaction.reply({ content: message });
       return;
@@ -89,7 +89,7 @@ export const buy: SlashCommand = {
     const embed = userEmbed(interaction.user)
       .setTitle('purchased !')
       .setDescription(
-        `you bought ${item.emoji ?? '📦'} **${item.name}** for ${currency.emoji} **${result.price.toLocaleString('en-US')}** !${usable}${stockLine}`,
+        `you bought ${item.emoji ?? '📦'} **${item.name}** for ${currency.emoji} **${result.total.toLocaleString('en-US')}** !${usable}${stockLine}`,
       );
 
     await interaction.reply({ embeds: [embed] });
