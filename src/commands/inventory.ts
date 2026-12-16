@@ -30,7 +30,7 @@ export function inventoryPage(guild: Guild, targetId: string, page: number) {
     return { embeds: [embed], components: [] };
   }
 
-  const hint = `<:arrowright:1545483910022959194> use one with ${commandMention('/items use')}`;
+  const hint = `<:arrowright:1545483910022959194> use one with ${commandMention('/use')}`;
 
   const blocks = entries.map(({ item, quantity }) => {
     const summary = [

@@ -6,6 +6,7 @@ import { balance } from './balance.js';
 import { modifybalance } from './modifybalance.js';
 import { settings } from './settings.js';
 import { items } from './items.js';
+import { use } from './use.js';
 import { inventory } from './inventory.js';
 import { modifyinventory } from './modifyinventory.js';
 import { embeds } from './embeds.js';
@@ -36,6 +37,7 @@ export const commands: SlashCommand[] = [
   modifybalance,
   settings,
   items,
+  use,
   inventory,
   modifyinventory,
   embeds,

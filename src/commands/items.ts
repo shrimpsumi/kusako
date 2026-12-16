@@ -23,17 +23,10 @@ import {
   type Item,
 } from '../services/items/store.js';
 import { getListing } from '../services/items/shop.js';
-import {
-  serverEmbed,
-  userEmbed,
-  failureEmbed,
-  NO_DMS,
-} from '../utils/style.js';
+import { serverEmbed, NO_DMS } from '../utils/style.js';
 import { parse } from '../dsl/parser.js';
-import type { Node, PlaceholderNode } from '../dsl/ast.js';
+import type { PlaceholderNode } from '../dsl/ast.js';
 import { templateIssues } from '../dsl/validate.js';
-import { evaluate } from '../dsl/evaluate.js';
-import { deliver } from '../dsl/deliver.js';
 import { paginate, applyPage } from '../utils/pagination.js';
 import { registerPage } from '../services/pageRegistry.js';
 import { commandMention } from '../utils/commandMentions.js';
@@ -257,7 +250,7 @@ export async function respondWithItemNames(
 export const items: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName('items')
-    .setDescription("this server's items, browse and use them")
+    .setDescription("this server's items, browse them here !")
     .addSubcommand((sub) =>
       sub
         .setName('add')
@@ -373,19 +366,6 @@ export const items: SlashCommand = {
           o
             .setName('name')
             .setDescription('the item to look at')
-            .setMaxLength(NAME_MAX)
-            .setRequired(true)
-            .setAutocomplete(true),
-        ),
-    )
-    .addSubcommand((sub) =>
-      sub
-        .setName('use')
-        .setDescription('use an item from your inventory !')
-        .addStringOption((o) =>
-          o
-            .setName('name')
-            .setDescription('the item to use')
             .setMaxLength(NAME_MAX)
             .setRequired(true)
             .setAutocomplete(true),
@@ -561,80 +541,6 @@ export const items: SlashCommand = {
 
       await interaction.reply({
         embeds: [itemCard(interaction.guild, item, 'item details')],
-      });
-      return;
-    }
-
-    if (sub === 'use') {
-      const name = interaction.options.getString('name', true);
-      const item = getItem(guildId, name);
-
-      if (!item) {
-        await interaction.reply({
-          embeds: [noItemEmbed(interaction.guild, name)],
-        });
-        return;
-      }
-
-      if (!item.useReply) {
-        await interaction.reply({
-          content: `${item.emoji ?? '📦'} **${item.name}** can't be used,, it's just for holding`,
-        });
-        return;
-      }
-
-      const channel = interaction.channel;
-      if (!channel) {
-        await interaction.reply({ content: "i can't see this channel !" });
-        return;
-      }
-
-      const nodes: Node[] = [
-        {
-          kind: 'placeholder',
-          name: 'modifyinv',
-          args: [item.name, '-1'],
-          captureName: null,
-          raw: `{modifyinv:${item.name}|-1}`,
-        },
-        ...parse(item.useReply),
-      ];
-
-      const wantsEphemeral = nodes.some(
-        (node) => node.kind === 'placeholder' && node.name === 'ephemeral',
-      );
-
-      const result = await evaluate(
-        nodes,
-        {
-          member: interaction.member,
-          guild: interaction.guild,
-          channel,
-        },
-        `item:${item.nameKey}`,
-      );
-
-      if (!result.ok) {
-        await interaction.reply({
-          embeds: [failureEmbed(result.message)],
-          ...(wantsEphemeral ? { flags: MessageFlags.Ephemeral } : {}),
-        });
-        return;
-      }
-
-      // the receipt would be public next to a private reply, so the reply
-      // answers to command
-      if (!result.actions.ephemeral) {
-        const embed = userEmbed(interaction.user)
-          .setTitle('item used !')
-          .setDescription(`you use ${item.emoji ?? '📦'} **${item.name}** !`);
-        await interaction.reply({ embeds: [embed] });
-      }
-
-      await deliver(result.segments, result.actions, {
-        member: interaction.member,
-        channel,
-        interaction,
       });
       return;
     }

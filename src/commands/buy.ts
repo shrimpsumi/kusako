@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, inlineCode } from 'discord.js';
+import { SlashCommandBuilder } from 'discord.js';
 
 import type { SlashCommand } from '../client.js';
 import { getItem } from '../services/items/store.js';
@@ -9,6 +9,7 @@ import {
 } from '../services/items/shop.js';
 import { getCurrency, type Currency } from '../services/economy/guild.js';
 import { userEmbed, NO_DMS } from '../utils/style.js';
+import { commandMention } from '../utils/commandMentions.js';
 import { respondWithListingNames, notForSaleEmbed } from './shop.js';
 
 const NAME_MAX = 50;
@@ -118,7 +119,7 @@ export const buy: SlashCommand = {
 
     const { item } = result;
     const usable = item.useReply
-      ? `\n-# use it with ${inlineCode('/items use')} !`
+      ? `\n-# use it with ${commandMention('/use')} !`
       : '';
     const stockLine =
       result.remainingStock === null
