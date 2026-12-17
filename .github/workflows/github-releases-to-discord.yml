@@ -14,7 +14,7 @@ jobs:
           webhook_url: ${{ secrets.WEBHOOK_URL }}
           color: '2105893'
           username: 'kusako releases'
-          avatar_url: 'https://cdn.discordapp.com/avatars/860733331532808213/fce048a3915af7a7f0b54798a22aa61d.webp'
+          avatar_url: 'https://cdn.jsdelivr.net/gh/shrimpsumi/assets@main/sako-logo2.png?raw=true'
           content: '<@&1543060169854816416>'
           footer_title: 'changelog'
           footer_timestamp: true
